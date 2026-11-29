@@ -812,7 +812,7 @@ const BE={online:false,uid:null,_sv:0,
     .then(cr=>{BE.uid=cr.user.uid;cb(null,null)})
     .catch(e2=>{ if(e2&&e2.code==='auth/email-already-in-use')cb(null,'wrong'); else cb(e2) })
   } else cb(e) }) },
- push(){ if(!BE.online||!BE.uid||!S)return; clearTimeout(BE._sv); BE._sv=setTimeout(()=>{try{const c=Object.assign({},S);delete c.pass;firebase.firestore().collection('users').doc(BE.uid).set({s:JSON.stringify(c)})}catch(e){}},600) },
+ push(){ if(!BE.online||!BE.uid||!S)return; clearTimeout(BE._sv); BE._sv=setTimeout(()=>{try{const c=Object.assign({},S);delete c.pass;delete c.ph;firebase.firestore().collection('users').doc(BE.uid).set({s:JSON.stringify(c)})}catch(e){}},600) },
  wipe(p){ if(BE.online&&BE.uid){ try{const u=firebase.auth().currentUser;firebase.firestore().collection('users').doc(BE.uid).delete().catch(()=>{});if(u)u.delete().catch(()=>{})}catch(e){} } },
  out(){ if(BE.online){try{firebase.auth().signOut()}catch(e){}} },
  google(cb){ const pr=new firebase.auth.GoogleAuthProvider();
@@ -825,17 +825,16 @@ function doLogin(){try{
  const n=$('lname').value.trim(),p=$('lphone').value.trim(),w=$('lpass').value;
  if(!n)return $('lerr').textContent='اكتب الاسم';
  if(p.length<3)return $('lerr').textContent='رقم الموبايل غير صحيح';
- if(w.length<4)return $('lerr').textContent='كلمة السر 4 حروف على الأقل';
- if(BE.online){ $('lerr').textContent='جاري الدخول...';
+ if(BE.online){ if(w.length<4)return $('lerr').textContent='كلمة السر 4 حروف على الأقل'; $('lerr').textContent='جاري الدخول...';
   BE.auth(p,w,function(err,res){
    if(err)return $('lerr').textContent='مشكلة في النت، جرب تاني';
    if(res==='wrong')return $('lerr').textContent='كلمة السر غلط';
-   S=res?res:newState(n,p); store.set('axel_cur',p); S.ph=phash(w); save(); BE.push(); enterApp();
+   S=res?res:newState(n,p); store.set('axel_cur',p); save(); BE.push(); enterApp();
   }); return }
  const key='axel_u_'+p; let saved=null; try{saved=JSON.parse(store.get(key)||'null')}catch(e){saved=null}
- if(saved){ const ok=saved.ph!==undefined?saved.ph===phash(w):saved.pass===w; if(!ok)return $('lerr').textContent='كلمة السر غلط'; S=saved.s; }
+ if(saved){ S=saved.s; }
  else { S=newState(n,p); }
- store.set('axel_cur',p); S.ph=phash(w); save(); enterApp();
+ store.set('axel_cur',p); save(); enterApp();
 }catch(e){$('lerr').textContent='حصل خطأ: '+e.message}}
 function gSignin(){ if(!BE.online){$('lerr').textContent='محتاج اتصال بالإنترنت';return}
  $('lerr').textContent='جاري الدخول...';
@@ -845,19 +844,14 @@ function gSignin(){ if(!BE.online){$('lerr').textContent='محتاج اتصال 
   S=res.state?res.state:newState(u.displayName||'لاعب','');
   S.email=u.email||S.email||'';
   if(needsPhone()){S.phone='';show('phonegate');return}
-  store.set('axel_cur',S.phone); S.ph=''; save(); BE.push(); enterApp();
+  store.set('axel_cur',S.phone); save(); BE.push(); enterApp();
  }) }
 function needsPhone(){return !S.phone||S.phone.indexOf('@')>=0||S.phone.indexOf('g_')===0}
 function saveGPhone(){const p=$('gphone').value.trim();
  if(p.length<3)return $('gperr').textContent='رقم الموبايل غير صحيح';
- S.phone=p;store.set('axel_cur',p);S.ph='';save();BE.push();enterApp()}
+ S.phone=p;store.set('axel_cur',p);save();BE.push();enterApp()}
 function save(){ if(!S)return; const k='axel_u_'+S.phone; const c=Object.assign({},S); delete c.pass; delete c.ph;
- let old=null; try{old=JSON.parse(store.get(k)||'null')}catch(e){}
- const rec={s:c};
- if(typeof S.ph==='string')rec.ph=S.ph;
- else if(old&&typeof old.ph==='string')rec.ph=old.ph;
- else if(old&&typeof old.pass==='string')rec.pass=old.pass;
- store.set(k,JSON.stringify(rec)); BE.push() }
+ store.set(k,JSON.stringify({s:c})); BE.push() }
 function logout(){ store.remove('axel_cur'); BE.out(); S=null;show('login')}
 function delAccount(){ if(!confirm(tr('مسح كل بيانات الحساب؟')))return; store.remove('axel_u_'+S.phone); BE.wipe(S.phone); logout() }
 
@@ -2893,10 +2887,12 @@ function gBlitz(p1,p2,opts){
   if(turn!==0)return;
   hint=false;send(0,l);pCd=7000;turn=1;
   botT=setTimeout(botMove,800+Math.random()*600)}
+ let fitted=false;
  function fit(){
   const r=gb.getBoundingClientRect();
-  const nw=Math.max(300,Math.round(r.width)||360),nh=Math.max(600,Math.round(r.height)||640),nd=Math.min(2,window.devicePixelRatio||2);
-  if(nw===W&&nh===H&&nd===DPR&&stc.width)return;
+  if(r.width<50||r.height<50)return false;
+  const nw=Math.max(300,Math.round(r.width)),nh=Math.max(600,Math.round(r.height)),nd=Math.min(2,window.devicePixelRatio||2);
+  if(fitted&&nw===W&&nh===H&&nd===DPR)return true;
   W=nw;H=nh;DPR=nd;
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
   cx.setTransform(DPR,0,0,DPR,0,0);
@@ -2908,13 +2904,13 @@ function gBlitz(p1,p2,opts){
   for(const u of units)u.x=laneX(u.l);
   clouds=[];for(let i=0;i<3;i++)clouds.push({x:Math.random()*W,y:Math.random()*H,r:70+Math.random()*70,vx:0.06+Math.random()*0.05,vy:0.02+Math.random()*0.02});
   motes=[];for(let i=0;i<16;i++)motes.push({x:Math.random()*W,y:Math.random()*H,r:0.8+Math.random()*1.2,vx:0.10+Math.random()*0.14,vy:(Math.random()-0.5)*0.12,leaf:Math.random()<0.35});
- }
+ fitted=true;return true}
  window.addEventListener('resize',fit);
  cv.addEventListener('pointerdown',pd);
  const it=setInterval(()=>step(performance.now()),16);
  window._scCleanup=function(){over=true;clearInterval(it);clearTimeout(botT);cv.removeEventListener('pointerdown',pd);window.removeEventListener('resize',fit);gb.style.padding='';gb.style.position='';gb.style.textAlign='';if(gm)gm.style.maxWidth=''};
  window._bz={send:send,units:function(){return units},q:[meQ,botQ],bases:function(){return bases},laneX:laneX,end:end,isOver:function(){return over},hp0:HP0,hitBase:function(s){if(s){bases[1]=0;end(1)}else{bases[0]=0;end(0)}}};
- fit();draw();requestAnimationFrame(function(){fit();draw()})}
+ (function kick(){const ok=fit();draw();if(!ok)requestAnimationFrame(kick)})()}
 
 const DICT={"حظر": "Block", "إلغاء الحظر": "Unblock", "إبلاغ": "Report", "هيتشال من أصحابك، ومش هيتطابق معاك في أي لعبة تاني": "They will be removed from your friends and never matched with you again", "اتحظر": "Blocked", "اتشال الحظر": "Unblocked", "ابعت صورة المشكلة على الدعم الفني": "Send a screenshot of the problem to support", "مفيش خصم متاح دلوقتي": "No opponent available right now", "المستخدم ده محظور": "This user is blocked", "الاسم": "Name", "رقم الموبايل": "Mobile number", "كلمة السر": "Password", "تسجيل الدخول": "Log in", "الدعم الفني · 01274262839": "Support · 01274262839", "الدعم الفني": "Support", "رجوع": "Back", "الملف الشخصي": "Profile", "البنرات": "Banners", "الأفتارات": "Avatars", "الدائرة المضيئة": "Glowing ring", "الإعدادات": "Settings", "الأسعار": "Prices", "الشراء بالفلوس بيتم عن طريق الدعم الفني على واتساب.": "Buying with real money is done through support on WhatsApp.", "اشتري من الدعم": "Buy from support", "قفل": "Close", "اكتب رسالة": "Type a message", "إرسال": "Send", "اكتب الاسم": "Enter your name", "رقم الموبايل غير صحيح": "Invalid mobile number", "كلمة السر 4 حروف على الأقل": "Password must be at least 4 characters", "كلمة السر غلط": "Wrong password", "العب": "Play", "ابدأ المهمة": "Start task", "ابدأ من جديد": "Restart", "ارمي النرد": "Roll the dice", "ادخل 3 كور في الجيوب": "Pot 3 balls in the pockets", "اوصل للخانة 25 قبل الكمبيوتر": "Reach square 25 before the computer", "دوس على 12 كورة قبل ما الوقت يخلص": "Tap 12 balls before time runs out", "بلياردو": "Billiards", "لودو سباق": "Ludo Race", "اصطياد الكورة": "Catch the Ball", "مهام يومية. كل مهمة جايزتها لحد 100 كوينز، وبتتجدد بكرة.": "Daily tasks. Each task rewards up to 100 coins and resets tomorrow.", "خلصت النهارده، استنى بكرة": "Done for today, come back tomorrow", "الرقم مخفي": "Number hidden", "مخفي": "Hidden", "التغيير القادم بـ 200 كوينز": "Next change costs 200 coins", "تغيير الاسم": "Change name", "رفع صورة": "Upload photo", "صورة افتراضية": "Default photo", "الرئيسية": "Home", "الاسم الجديد": "New name", "حفظ": "Save", "إلغاء": "Cancel", "التغيير بيكلف 200 كوينز": "Changing costs 200 coins", "محتاج 200 كوينز": "You need 200 coins", "تم تغيير الاسم": "Name changed", "استخدم": "Use", "مستخدم": "In use", "شراء": "Buy", "تم الشراء": "Purchased", "رصيدك مش كفاية، دوس + للشحن": "Not enough balance, tap + to top up", "إخفاء رقمي (الناس مش هتشوفه)": "Hide my number (people won't see it)", "إظهار آخر ظهور": "Show last seen", "السماح للناس بإضافتي في جروب": "Allow people to add me to groups", "إشعارات القراءة": "Read receipts", "الصوت": "Sound", "الوضع الليلي": "Night mode", "تم فتح الفريق": "Team unlocked", "الحساب": "Account", "الأجهزة": "Devices", "اللغة": "Language", "الإشعارات": "Notifications", "الخصوصية وسهولة الوصول": "Privacy & Accessibility", "المظهر": "Themes", "عن ZONE": "About ZONE", "هذا الجهاز": "This device", "نشط دلوقتي": "Active now", "الأجهزة التانية اللي هتسجل منها هتظهر هنا. (تجريبي على جهازك)": "Other devices you sign in from will appear here. (demo on your device)", "متاح": "Available", "متاح الآن": "Online now","صورة": "Photo","رسالة صوتية": "Voice message", "مش متاح دلوقتي": "Offline now", "إعدادات أكتر للألعاب جاية قريب.": "More game settings coming soon.", "إشعارات الرسائل": "Message notifications", "إشعارات الألعاب": "Game notifications", "التطبيق": "App", "الإصدار": "Version", "كل بياناتك بتتحفظ على جهازك فقط.": "All your data is stored on your device only.", "اختار تشكيلة هجومية ودفاعية": "Pick both an attacking and a defensive formation", "الرقم": "Number", "غير مسجل": "Not set", "بليتز": "Blitz", "لعبة حارات 1 ضد 1: دوس على أي حارة تبعت وحدتك، ووصّل وحداتك لقاعدة الخصم قبل ما يوصل لقاعدتك": "5-lane 1v1: tap a lane to send your unit, reach the enemy base first", "دوس على أي حارة عشان تبعت وحدتك": "Tap on any lane to send units", "أول قاعدة توصل صحتها للصفر تخسر": "First base to zero loses", "العب تاني": "Play again", "تسجيل الخروج": "Log out", "حذف الحساب": "Delete account", "مسح كل بيانات الحساب؟": "Delete all account data?", "دردشة تجريبية على جهازك فقط. الردود من حسابات تجريبية.": "Demo chat on your device only. Replies come from demo accounts.", "ابدأ المحادثة": "Start chatting", "عمرو": "Amr", "سارة": "Sara", "محمد": "Mohamed", "نور": "Nour", "أنشئ جروب وضيف ناس زي واتساب (تجريبي على جهازك).": "Create a group and add people like WhatsApp (demo on your device).", "+ جروب جديد": "+ New group", "مفيش جروبات لسه": "No groups yet", "جروب جديد": "New group", "اسم الجروب": "Group name", "ضيف أعضاء:": "Add members:", "(مانعة الإضافة)": "(blocks group adds)", "إنشاء": "Create", "اكتب اسم الجروب": "Enter a group name", "تم إنشاء الجروب": "Group created", "النظام": "System", "جروب": "Group", "اهلا! انا عمرو (حساب تجريبي)": "Hi! I'm Amr (demo account)", "مرحبا (حساب تجريبي)": "Hello (demo account)", "تمام": "Okay", "ماشي": "Sure", "هههه": "Haha", "طب يلا نلعب كورة": "Let's play soccer", "شكلها حلوة": "Looks nice", "اتفقنا": "Deal", "(رد تلقائي تجريبي)": "(demo auto-reply)", "فزت! (المكافأة اتاخدت النهارده)": "You won! (reward already claimed today)", "الكمبيوتر كسب. جرب تاني": "The computer won. Try again", "الوقت خلص. جرب تاني": "Time is up. Try again", "اسحب من الكورة البيضاء لتحديد الاتجاه، وسيب علشان تضرب": "Drag from the white ball to aim, release to shoot", "أبيض ساده": "Plain white", "رمادي": "Gray", "خطوط": "Stripes", "نقاط": "Dots", "شطرنج": "Checkers", "ذهبي": "Gold", "جوهرة": "Gem", "ليل": "Night", "موجة": "Wave", "نبض": "Pulse", "نيون": "Neon", "ذهب": "Gold", "مقابر": "Graveyard", "دم": "Blood", "عيون": "Eyes", "سم": "Poison", "ضباب": "Fog", "انفجار": "Explosion", "تمويه": "Camo", "مدينة محترقة": "Burning city", "رصاص": "Bullets", "دبابة وشرر": "Tank and sparks", "نيون وردي": "Pink neon", "شعاع": "Beam", "أضواء ملونة": "Colored lights", "شرارة ذهب": "Gold spark", "قوس قزح": "Rainbow", "برق": "Lightning", "قلوب": "Hearts", "فراشات": "Butterflies", "نجوم وردية": "Pink stars", "غروب": "Sunset", "لمعان": "Shimmer", "ذئب أزرق": "Blue wolf", "سباق": "Racing", "كربون": "Carbon", "فضاء": "Space", "لهب أزرق": "Blue flame", "ذئب": "Wolf", "نمر": "Tiger", "أسد": "Lion", "روبوت": "Robot", "جمجمة": "Skull", "تنين": "Dragon", "نينجا": "Ninja", "فضائي": "Alien", "نار": "Fire", "ملك": "King", "نجمة": "Star", "أبيض": "White", "أزرق": "Blue", "أحمر": "Red", "أخضر": "Green", "بنفسجي": "Purple", "دائري متحرك": "Spinning", "زومبي طالع من ورا الدايرة": "Zombie behind the ring", "ملك الظلام": "Dark king", "تنين ناري": "Fire dragon", "جمجمة وعظام": "Skull and bones", "ذهب ملكي": "Royal gold", "صقيع جليدي": "Icy frost", "برق عاصف": "Storm lightning", "ألماس وردي": "Pink diamond", "قنبلة وشرار": "Bomb and sparks", "كوكب الفضاء": "Space planet", "زومبي ملك": "Zombie king", "مهمة واحدة كل يوم، وبتتجدد بكرة.": "One task per day, resetting tomorrow.", "مهمة اليوم": "Daily task", "سجل حضورك اليومي": "Daily check-in", "نفذ المهمة": "Do the task", "خدت 50 كوينز!": "You got 50 coins!", "اسحب من أي مكان لتحديد الاتجاه والقوة، وسيب علشان تضرب": "Drag anywhere to aim and set power, release to shoot", "بلياردو 8": "Pool 8", "بلياردو 8-بول بقواعد حقيقية: لاعب ضد لاعب على نفس الموبايل": "Real-rules 8-ball pool: player vs player on the same phone", "لاعب 1": "Player 1", "لاعب 2": "Player 2", "الدور": "Turn", "مفتوح": "Open table", "دهبية": "Gold", "بيضة": "White", "الـ8": "the 8-ball", "كورة في الإيد": "ball in hand", "كورة في الإيد للخصم": "ball in hand for the opponent", "الكورة البيضا وقعت في الجيب": "Cue ball potted", "ملمستش أي كورة": "No ball was hit", "لعبت كورة الـ8 الأول": "Hit the 8-ball first", "لعبت كورة الخصم الأول": "Hit the opponent's ball first", "لازم كورة توصل للحرف بعد التلامس": "A ball must reach a cushion after contact", "فاز": "wins", "عندك كورة تانية": "you shoot again", "خطأ": "Foul", "دوس في مكان فاضي لتحط الكورة البيضا": "Tap a free spot to place the cue ball", "الألعاب": "Games", "ابدأ لعبة واستنى أصحابك ينضموا، زي Plato.": "Start a game and wait for your friends to join, like Plato.", "ابدأ اللعبة": "Start game", "اللاعبين": "Players", "في انتظار صديق ينضم...": "Waiting for a friend to join...", "(محاكاة على جهازك، مفيش سيرفر حقيقي لسه)": "(simulated on your device, no real server yet)", "ابدأ اللعب": "Start playing", "(أنت)": "(you)", "انضم للعبة": "joined the game", "أنشأت لعبة": "You created a", "في انتظار الأصدقاء": "waiting for friends", "مشاهدة": "views", "اكتب حاجة عنك...": "Write something about you...", "تغيير اللون": "Change color", "فوز": "Wins", "عمر الحساب": "Account age", "أورا": "Aura", "يوم": "d", "مجموعتي": "MY COLLECTION", "لسه مفيش حاجة. زور الشوب": "Nothing yet. Visit the shop", "تغيير الصورة": "Change photo", "من الشوب": "From the shop", "الـ Bio": "Bio", "HYPE! +1 أورا": "HYPE! +1 aura", "استنى بكرة": "Wait until tomorrow", "كورة الطاولة": "Table Soccer", "كورة طاولة تكتيكية: 3 جوان، لاعب ضد لاعب على نفس الموبايل": "Tactical table soccer: 3 goals, player vs player on the same phone", "التقييم بيزيد مع كل فوز وبينقص مع كل خسارة": "Rating rises with every win and drops with every loss", "تحديد الصورة": "Crop photo", "الأصدقاء": "Friends", "المجموعات": "Groups", "أضف صديق": "Add Friend", "شارك رابط الصداقة": "Share Friend Link", "طلبات الصداقة": "Friend requests", "اكتب الاسم أو الـ ID": "Enter name or ID", "إضافة": "Add", "تمت الإضافة": "Added", "مفيش طلبات جديدة": "No new requests", "قبول": "Accept", "رفض": "Decline", "تم الرفض": "Declined", "اتنسخ الرابط": "Link copied", "لسه مفيش حاجة هنا دلوقتي": "Nothing here yet", "إحصائيات الألعاب": "MY STATS", "مستوى": "Level", "الإحصائيات": "Statistics", "الرصيد": "Balance", "أيام متتالية": "Day streak", "يوم عمر الحساب": "Days old", "مبتدئ": "Rookie", "متمرن": "Adept", "محترف": "Pro", "أسطورة": "Legend", "لعب": "Played", "فاز": "Won", "إنشاء لعبة خاصة": "Create Private Game", "قائمة الانتظار": "MATCHMAKING QUEUES", "انضم": "JOIN", "الأكثر شعبية": "Most Popular", "جاري البحث عن خصم...": "Searching for an opponent...", "لقينا خصم": "Opponent found", "ابدأ": "Start", "إزاي تلعب": "How to play", "أنت": "you", "جول!": "GOAL!", "خسرت الماتش": "You lost the match", "اسحب من قطعة من قطعك وشد للورا علشان تلعب": "Drag one of your pieces and pull back to shoot", "لعب سريع": "Quick Play", "مصنف": "Ranked", "الوضع الحر": "Active Mode", "8-بول، لاعب ضد لاعب، بلا رانك": "8-ball, 1 vs 1, unranked", "8-بول، النتيجة بتأثر على التقييم": "8-ball, result affects rating", "تكتيكي، 3 جوان، 1 ضد 1، باسات مفتوحة": "Tactical, 3 goals, 1 vs 1, unlimited passes", "تكتيكي، 3 جوان، 1 ضد 1، بيفرق في التقييم": "Tactical, 3 goals, 1 vs 1, affects rating", "حر، 3 جوان، 1 ضد 1": "Active, 3 goals, 1 vs 1", "بلياردو 8-بول بقواعدها الحقيقية: اسحب من أي مكان لتحديد الاتجاه والقوة، وسيب علشان تضرب. أول كورة تدخل بتحدد مجموعتك (الدهبية أو البيضة). خلص كورك وبعدين ادخل الـ8. الخطأ بيدي الخصم كورة في الإيد يحطها في أي مكان. دخول الـ8 بدري بيخسرك.": "Real-rules 8-ball pool: drag anywhere to aim and set power, release to shoot. The first potted ball assigns your group (gold or white). Clear your balls, then pot the 8. A foul gives the opponent ball in hand. Potting the 8 early loses the game.", "كورة طاولة تكتيكية: كل لاعب عنده 3 قطع. في دورك، دوس على قطعة من قطعك (الدهبية) واسحب للورا علشان تحدد الاتجاه والقوة، وسيب علشان تضرب. الدور بينتقل بعد كل ضربة. أول واحد يسجل 3 جوان في مرمى الخصم يكسب.": "Tactical table soccer: each player has 3 pieces. On your turn, press one of your pieces (gold), pull back to set direction and power, and release to shoot. Turns alternate after every shot. First to score 3 goals wins.", "اختار التشكيلة": "SELECT YOUR FORMATION", "هجومي": "ATTACKING", "دفاعي": "DEFENSIVE", "تأكيد": "CONFIRM", "اختار فريقك": "SELECT YOUR TEAM", "عادي": "REGULAR", "مميز": "PREMIUM", "الخصم": "Opponent", "فريقي": "My Team", "الجوان المطلوب للفوز": "Goals to win", "دورك": "Your Turn", "قول أهلاً...": "Say hello...", "هيبدأ اللعب خلال": "Starting game in", "تم": "OK", "إنهاء اللعبة": "End game", "قبيلة الظل": "Shadow Tribe", "ذهبي خالص": "Pure Gold", "أمريكا": "USA", "سويسرا": "Switzerland", "صربيا": "Serbia", "السنغال": "Senegal", "الكاميرون": "Cameroon", "كندا": "Canada", "الإكوادور": "Ecuador", "قطر": "Qatar", "ويلز": "Wales", "غانا": "Ghana", "الجزائر": "Algeria", "الأرجنتين": "Argentina", "أستراليا": "Australia", "بلجيكا": "Belgium", "البرازيل": "Brazil", "الصين": "China", "كولومبيا": "Colombia", "كوستاريكا": "Costa Rica", "كرواتيا": "Croatia", "الدنمارك": "Denmark", "مصر": "Egypt", "إنجلترا": "England", "فرنسا": "France", "ألمانيا": "Germany", "هولندا": "Netherlands", "إسبانيا": "Spain", "إيطاليا": "Italy", "البرتغال": "Portugal", "المكسيك": "Mexico", "اليابان": "Japan", "كوريا الجنوبية": "South Korea", "تركيا": "Turkey", "المغرب": "Morocco", "تونس": "Tunisia", "بولندا": "Poland", "السويد": "Sweden", "اليونان": "Greece", "تكتيكي، 3 جوان، 1 ضد 1، 3 باسات": "Tactical, 3 goals, 1 vs 1, 3 passes", "باص": "Passes", "حر، 3 جوان، 1 ضد 1، 3 باسات": "Active, 3 goals, 1 vs 1, 3 passes", "كورة طاولة تكتيكية: اختار تشكيلتك وفريقك، وأول واحد يسجل 3 جوان يكسب": "Tactical table soccer: pick your formation and team, first to 3 goals wins", "العب ضد خصم محاكى على جهازك، أو ابدأ لعبة خاصة واستنى صاحبك.": "Play against a simulated opponent on your device, or create a private game and wait for a friend.", "كورة طاولة تكتيكية: اختار تشكيلتين (هجومية لهجومك ودفاعية لدفاعك) وفريقك من أعلام الدول. في دورك اسحب قطعة من قطعك للورا وسيب علشان تضرب الكورة. لو الكورة لمست قطعة تانية من قطعك، دي باص وبتكمل الدور وتضرب تاني (اللعب السريع: باسات مفتوحة، المصنف: 3 باسات). الدور بينتهي لو الخصم لمس الكورة، أو ضربت من غير ما توصل للكورة، أو الكورة ماوصلتش لقطعة من قطعك، أو الوقت خلص. اللي بيستقبل الجول بيلعب الكيك أوف. أول واحد يسجل 3 جوان يكسب.": "Tactical table soccer: pick two formations (attacking for your kicks, defensive for theirs) and your national team. On your turn, drag one of your pieces back and release to strike the ball. If the ball touches another of your pieces, that is a pass and your turn continues (Quick Play: unlimited passes, Ranked: 3). The turn ends if the opponent touches the ball, you miss it, it reaches none of your pieces, or time runs out. The side that concedes kicks off. First to 3 goals wins."};
 const PRE={"فيديو": "Video", "زومبي": "Zombie", "حرب": "War", "إضاءة": "Lighting", "بناتي": "Girly", "أولاد": "Boys"};
@@ -2950,9 +2946,18 @@ if(LANG==='en'){
  trNode(document.body);
  new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true});
 }
+/* ---------- scrub any credential cached by older builds ---------- */
+(function(){try{const kill=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+ if(!k||(k.indexOf('axel_u_')!==0&&k!=='axel'))continue;
+ let r=null;try{r=JSON.parse(localStorage.getItem(k)||'null')}catch(e){r=null}
+ if(!r||typeof r!=='object')continue; let ch=false;
+ if('ph' in r){delete r.ph;ch=true} if('pass' in r){delete r.pass;ch=true}
+ if(r.s&&typeof r.s==='object'){if('ph' in r.s){delete r.s.ph;ch=true} if('pass' in r.s){delete r.s.pass;ch=true}}
+ if(ch){try{localStorage.setItem(k,JSON.stringify(r))}catch(e){}}
+ }}catch(e){}})();
 /* ---------- boot ---------- */
 function localBoot(){ const p=store.get('axel_cur');if(!p)return;let d=null;try{d=JSON.parse(store.get('axel_u_'+p)||'null')}catch(e){}
- if(!d)return;S=d.s;if(typeof d.ph==='string')S.ph=d.ph;enterApp();if(sess.get('axel_go')==='settings'){sess.set('axel_go','');show('settings')} }
+ if(!d)return;S=d.s;delete S.ph;delete S.pass;enterApp();if(sess.get('axel_go')==='settings'){sess.set('axel_go','');show('settings')} }
 (function(){try{
  BE.init(function(){
   if(!BE.online){localBoot();return}
@@ -2963,7 +2968,7 @@ function localBoot(){ const p=store.get('axel_cur');if(!p)return;let d=null;try{
    BE.uid=u.uid;
    firebase.firestore().collection('users').doc(u.uid).get().then(doc=>{
     const d=doc.exists?doc.data():null;
-    if(d&&d.s){S=JSON.parse(d.s);S.ph='';if(needsPhone()){S.phone='';show('phonegate');return}enterApp();return}
+    if(d&&d.s){S=JSON.parse(d.s);delete S.ph;delete S.pass;if(needsPhone()){S.phone='';show('phonegate');return}enterApp();return}
     if(u.providerData&&u.providerData.length&&u.providerData[0].providerId==='google.com'){
      S=newState(u.displayName||'لاعب','');S.email=u.email||'';show('phonegate');return}
     localBoot();
